@@ -166,7 +166,8 @@ if (ready) await (async () => {
   }, 25000);
   const eventLog = () => { try { return execFileSync('wevtutil', ['qe', 'Application', '/q:*[System[Provider[@Name="Application Error"]]]', '/c:1', '/rd:true', '/f:text']).toString() || '系统日志里没有 1000 事件'; } catch (e) { return e.message; } };
   check('黑匣子读到真实的崩溃记录', crashed, crashed ? (await all('#page .item')).join(' || ') : eventLog());
-  check('黑匣子画出时间线', (await p.$$('.tl i.ok')).length > 0, (await all('#page .stat')).join(' | '));
+  const boxStats = (await all('#page .stat')).join(' | ');
+  check('黑匣子画出时间线，统计不矛盾', (await p.$$('.tl i.ok')).length > 0 && !/没有中断/.test(boxStats), boxStats);
   await shot('6-blackbox');
 
   // ---- junk: a project goes out as a whole; by now its files are cloud files

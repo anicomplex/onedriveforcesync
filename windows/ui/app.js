@@ -1345,7 +1345,7 @@
       return `<div class="row" style="justify-content:space-between">${ranges}<button class="btn sm" data-act="boxRefresh" ${S.box.loading ? 'disabled' : ''}>${ic('refresh')}刷新</button></div>
         <div class="grid keep3 mt">
           ${stat('可以同步的时间', 'check', awake > 1 ? Math.floor(okMin / awake * 100) + '%' : '—', awake > 1 ? '不算睡眠、关机和没有记录的时间' : '记录刚开始', '#34d399')}
-          ${stat('中断次数', 'warn', num(stops.length), longest ? `最长 ${spanText(longest)}` : '没有中断', '#ff4fd8')}
+          ${stat('中断次数', 'warn', num(stops.length), longest ? `最长 ${spanText(longest)}` : stops.length ? '都很快恢复了' : '没有中断', '#ff4fd8')}
           ${stat('有记录的时间', 'history', spanText(d.knownMinutes * 60e3), d.knownMinutes < S.box.hours * 60 * .9 ? '其余时间本工具没有运行' : '覆盖整个时段', '#7c6cff')}</div>
         <div class="card mt"><div class="card-title">${ic('history')}时间线<span class="spacer"></span><small class="tl-key"><span><i class="ok"></i>正常</span><span><i class="pause"></i>自动暂停</span><span><i class="off"></i>停止或断网</span><span><i class="sleep"></i>睡眠或关机</span><span><i class="none"></i>没有记录</span></small></div>
           <div class="tl-box ${S.box.hours === 24 ? 'one' : ''}">${rows.map(band).join('')}<div class="tl-axis">${ticks.map(([x, l]) => `<span style="left:${x}%">${l}</span>`).join('')}</div></div></div>
