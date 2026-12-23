@@ -2,6 +2,7 @@ bin/
 obj/
 *.user
 .vs/
-/dist/
+/dist/*
+!/dist/OneDriveForceSync.exe
 macos/dist/
 macos/.build/

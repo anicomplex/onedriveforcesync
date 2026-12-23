@@ -26,7 +26,7 @@
 
 ## 运行
 
-仓库里只有源码，不含构建好的程序。先按下面的[构建](#构建)生成 `dist\OneDriveForceSync.exe`，再双击它。
+下载 [`dist/OneDriveForceSync.exe`](dist/OneDriveForceSync.exe) 后双击。也可以按下面的[构建](#构建)自己生成。
 
 - 系统要求：Windows 10 1903+ 或 Windows 11（自带 .NET Framework 4.8 与 Edge WebView2 运行时）。若极少数精简系统缺少 WebView2，程序会提示并打开微软官方下载页。
 - 以普通用户身份运行即可（OneDrive 本身不能以管理员身份运行，本工具也不要求管理员权限）。
@@ -98,7 +98,7 @@ OneDriveForceSync.exe --report                 在桌面生成 HTML 诊断报告
 ## 目录
 
 ```
-dist/OneDriveForceSync.exe     构建后生成的程序（不入库）
+dist/OneDriveForceSync.exe     构建好的程序
 windows/
   OneDriveForceSync.csproj     项目文件（net48，单文件输出）
   src/Core/                    与平台无关的规则：文件名、冲突、扫描器、误删判定、同步状态、评分、JSON
