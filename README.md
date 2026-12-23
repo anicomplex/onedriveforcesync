@@ -119,7 +119,7 @@ Copyright © 2026 **Dragon Jiang**。源码公开，采用 [PolyForm Noncommerci
 
 - **可以**：下载、使用、自行编译、修改，以及转发原版或修改版，只要用途是非商业的。
 - **必须**：转发时附上协议（或其网址）和 `LICENSE.md` 开头的 `Required Notice:` 署名行，不得删除。
-- **不可以**：用于商业用途。需要商用，请先取得作者的单独许可。
+- **不可以**：用于商业用途。需要商用，请先通过 [GitHub Issues](https://github.com/anicomplex/onedriveforcesync/issues) 联系作者，取得单独许可。
 
 以上是方便阅读的说明，以 `LICENSE.md` 的英文原文为准。内嵌的 Microsoft WebView2 组件和界面使用的 Material 图标按各自的协议授权，见 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)。
 
