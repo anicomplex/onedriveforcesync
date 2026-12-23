@@ -110,7 +110,7 @@ const mockSettings = { minimizeToTray: false, guard: true, freeableDays: 60, mas
   }
 
   const handlers = {
-    'app.init': async () => ({ version: '2.2.0', machine: 'DESKTOP-7Q2K9LM', user: 'Lin', windows: 'Windows 11 Pro 24H2 (build 26100)', admin: false, settings: { ...mockSettings }, log: logs }),
+    'app.init': async () => ({ version: '2.2.1', machine: 'DESKTOP-7Q2K9LM', user: 'Lin', windows: 'Windows 11 Pro 24H2 (build 26100)', admin: false, settings: { ...mockSettings }, log: logs }),
     'status.get': async () => status,
     'settings.set': async (a) => { mockSettings[a.key] = a.value; return { ...mockSettings }; },
     'ui.ready': async () => true,
@@ -141,6 +141,7 @@ const mockSettings = { minimizeToTray: false, guard: true, freeableDays: 60, mas
     'forcesync.run': () => pipeline('forcesync', [['env', '检查客户端环境', 'ok', 'OneDrive 25.214.1103.0003 · 2 个账户'], ['net', '测试云端连通性', 'ok', '7/8 个服务可达'], ['power', '检查暂停条件', 'warn', '节电模式已开启（OneDrive 会暂停）'], ['dns', '刷新 DNS 缓存', 'ok', '已刷新 DNS 解析缓存。'], ['autostart', '确认开机自启', 'ok', '已启用'], ['stop', '关闭 OneDrive', 'ok', '已正常退出'], ['start', '重新启动 OneDrive', 'ok', 'OneDrive 已启动并开始重新扫描'], ['watch', '观察同步活动', 'ok', '检测到同步活动：峰值 CPU 14.2%，I/O 38.6 MB']], [500, 900, 300, 300, 200, 900, 900, 1500]),
     'client.restart': () => pipeline('restart', [['stop', '关闭 OneDrive', 'ok', '已正常退出'], ['start', '重新启动', 'ok', 'OneDrive 已启动']], [800, 900]).then(() => 'OneDrive 已重启'),
     'client.reset': () => pipeline('reset', [['reset', '执行官方重置', 'ok', 'OneDrive 已在重置后自动启动']], [2000]).then(() => 'OneDrive 已在重置后自动启动，请按提示重新登录或确认同步位置。'),
+    'app.licenses': async () => ({ license: 'Required Notice: Copyright (c) 2026 Dragon Jiang\n\n（预览中不含全文，见仓库的 LICENSE.md）', thirdParty: '（预览中不含全文，见仓库的 THIRD-PARTY-NOTICES.txt）' }),
     'brake.get': async () => ({ ...brakeState }),
     'brake.resume': async () => { Object.assign(brakeState, { active: false, stopped: false, verdict: null }); status.running = true; emit('brake', { ...brakeState }); return 'OneDrive 已恢复同步'; },
     'pending.scan': async () => { for (let i = 1; i <= 6; i++) { await sleep(200); emit('pending.progress', { files: i * 8000, current: P + '\\照片\\' + i }); } return { files: 48213, synced: 48209, total: 4, stuckCount: 3, cancelled: false, elapsedMs: 3120, unreadable: [], blockers: ['当前网络按流量计费，OneDrive 默认暂停'], items: pendingItems }; },

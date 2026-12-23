@@ -107,8 +107,20 @@ windows/
   ui/                          界面（HTML / CSS / JS，内嵌进 exe）
   dev/                         界面预览与模拟数据
   tests/                       核心规则测试
+LICENSE.md                     许可协议（PolyForm Noncommercial 1.0.0）
+THIRD-PARTY-NOTICES.txt        第三方组件的协议
 branding/                      新图标源文件（SVG）、PNG、app.ico 与生成脚本
 macos/                         macOS 原生版（SwiftUI），已换用新图标
 ```
+
+## 许可
+
+Copyright © 2026 **Dragon Jiang**。源码公开，采用 [PolyForm Noncommercial 1.0.0](LICENSE.md) 协议，仅限非商业用途。
+
+- **可以**：下载、使用、自行编译、修改，以及转发原版或修改版，只要用途是非商业的。
+- **必须**：转发时附上协议（或其网址）和 `LICENSE.md` 开头的 `Required Notice:` 署名行，不得删除。
+- **不可以**：用于商业用途。需要商用，请先取得作者的单独许可。
+
+以上是方便阅读的说明，以 `LICENSE.md` 的英文原文为准。内嵌的 Microsoft WebView2 组件和界面使用的 Material 图标按各自的协议授权，见 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)。
 
 本工具为独立的第三方辅助工具，非 Microsoft 官方产品；“OneDrive”是 Microsoft 的商标。

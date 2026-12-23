@@ -90,6 +90,13 @@ internal sealed class Bridge : IDisposable
         });
     }
 
+    static string ResourceText(string name)
+    {
+        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name) ?? throw new FileNotFoundException("程序中缺少 " + name);
+        using var r = new StreamReader(s, System.Text.Encoding.UTF8);
+        return r.ReadToEnd();
+    }
+
     static string Describe(string cmd) => cmd switch
     {
         "client.restart" => "重启 OneDrive",
@@ -259,6 +266,8 @@ internal sealed class Bridge : IDisposable
                 return true;
             }
             case "app.openData": FileActions.Open(AppPaths.Data); return true;
+            case "app.licenses":
+                return new Dictionary<string, object?> { ["license"] = ResourceText("LICENSE.md"), ["thirdParty"] = ResourceText("THIRD-PARTY-NOTICES.txt") };
             case "openUrl":
             {
                 var url = a.Str("url") ?? "";

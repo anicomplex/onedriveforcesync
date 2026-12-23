@@ -14,11 +14,12 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>2.2.0</Version>
+    <Version>2.2.1</Version>
     <Product>OneDrive 强制同步工具</Product>
     <Description>OneDrive 同步问题诊断与修复工具</Description>
-    <Copyright>独立工具，非 Microsoft 官方产品</Copyright>
-    <Company>OneDriveForceSync</Company>
+    <Copyright>Copyright © 2026 Dragon Jiang，仅限非商业用途（PolyForm Noncommercial 1.0.0）</Copyright>
+    <Company>Dragon Jiang</Company>
+    <Authors>Dragon Jiang</Authors>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <DebugType>embedded</DebugType>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -41,6 +42,8 @@
   <ItemGroup>
     <EmbeddedResource Include="ui\**\*" Exclude="ui\**\*.map" LogicalName="ui/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\branding\app.ico" LogicalName="app.ico" />
+    <EmbeddedResource Include="..\LICENSE.md" LogicalName="LICENSE.md" />
+    <EmbeddedResource Include="..\THIRD-PARTY-NOTICES.txt" LogicalName="THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
 
   <!-- Embed WebView2 so the exe runs on its own. -->

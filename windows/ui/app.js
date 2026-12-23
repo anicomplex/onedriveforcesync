@@ -294,6 +294,15 @@
     collectLogs: () => call('repair.collectLogs', {}, '已开始收集日志').catch(() => {}),
     openLogs: () => api('repair.openLogs').catch((e) => toast('error', '无法打开', e.message)),
     openData: () => api('app.openData').catch(() => {}),
+    licenses: async () => {
+      try {
+        const t = await api('app.licenses');
+        const m = modal(`<h3>许可协议</h3><div class="body"><p>© 2026 Dragon Jiang。可以下载、自行编译、修改和转发，仅限非商业用途，转发时必须保留署名和协议。以下面的英文原文为准。</p>
+          <pre class="legal">${esc(t.license)}</pre><p>软件中包含的第三方组件按各自的协议授权：</p><pre class="legal">${esc(t.thirdParty)}</pre></div>
+          <div class="actions"><button class="btn primary" data-x="ok">关闭</button></div>`, { wide: true });
+        m.querySelector('[data-x="ok"]').onclick = () => m.close();
+      } catch (e) { toast('error', '无法显示许可协议', e.message); }
+    },
     report: async (el) => {
       if (el) el.disabled = true;
       try { const p = await api('report.export'); toast('ok', '诊断报告已导出', p); } catch (e) { toast('error', '导出失败', e.message); }
@@ -1302,8 +1311,9 @@
         <div class="card mt"><div class="row" style="gap:18px"><img src="${window.__LOGO__ || 'logo.svg'}" alt="" style="width:64px;height:64px">
           <div class="grow"><b style="font-size:16px">OneDrive 强制同步工具 <span class="grad-text">${esc(S.info ? S.info.version : '')}</span></b>
           <div class="muted" style="font-size:12.5px;margin-top:4px">${esc(S.info ? `${S.info.windows} · ${S.info.machine}` : '')}${S.info && S.info.admin ? ' · 以管理员身份运行（不推荐，OneDrive 本身不能以管理员身份运行）' : ''}</div>
+          <div class="muted" style="font-size:12.5px;margin-top:4px">© 2026 <b>Dragon Jiang</b> · 源码公开，仅限非商业用途</div>
           <div class="dim" style="font-size:12px;margin-top:4px">独立的第三方辅助工具，非 Microsoft 官方产品。所有检查在本机完成，不上传任何数据。</div></div>
-          <button class="btn sm" data-act="openData">${ic('folder')}数据目录</button></div></div>`;
+          <div class="row"><button class="btn sm" data-act="licenses">${ic('report')}许可协议</button><button class="btn sm" data-act="openData">${ic('folder')}数据目录</button></div></div></div>`;
     },
   };
 
