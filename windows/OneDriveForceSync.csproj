@@ -14,7 +14,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>2.2.1</Version>
+    <Version>2.3.0</Version>
     <Product>OneDrive 强制同步工具</Product>
     <Description>OneDrive 同步问题诊断与修复工具</Description>
     <Copyright>Copyright © 2026 Dragon Jiang，仅限非商业用途（PolyForm Noncommercial 1.0.0）</Copyright>
@@ -30,7 +30,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="tests/**;dev/**;bin/**;obj/**" />
+    <Compile Remove="tests/**;wintests/**;dev/**;bin/**;obj/**" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="$(WebView2Version)" GeneratePathProperty="true" />
     <Reference Include="System.Windows.Forms" />

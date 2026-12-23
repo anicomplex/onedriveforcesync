@@ -82,6 +82,10 @@ internal static class Native
     [DllImport("cldapi.dll")]
     public static extern int CfGetPlaceholderInfo(SafeFileHandle fileHandle, int infoClass, byte[] infoBuffer, int infoBufferLength, out int returnedLength);
 
+    /// <summary>Turns a cloud file back into an ordinary one; content and times stay.</summary>
+    [DllImport("cldapi.dll")]
+    public static extern int CfRevertPlaceholder(SafeFileHandle fileHandle, int flags, IntPtr overlapped);
+
     public const int PHCM_EXPOSE_PLACEHOLDERS = 2;
 
     /// <summary>Without this Windows may hide the cloud reparse tags from us and every synced file looks like a plain one.</summary>

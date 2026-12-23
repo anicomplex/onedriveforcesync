@@ -51,6 +51,10 @@ internal sealed class Bridge : IDisposable
     int _inPoll;
     readonly Brake _brake;
     CancellationTokenSource? _pendingCts;
+    CancellationTokenSource? _junkCts;
+    JunkResult? _junk;
+    readonly Recorder _recorder = new();
+    bool? _metered;
 
     public Bridge(Action<string> post, Func<Func<object?>, object?> onUi, Action<string, string> notify, IWindowHost? window = null)
     {
@@ -293,6 +297,22 @@ internal sealed class Bridge : IDisposable
 
             case "pending.scan": return FindPending();
             case "pending.cancel": _pendingCts?.Cancel(); return true;
+            case "error.explain":
+            {
+                var text = a.Str("text") ?? "";
+                return ErrorCodes.Extract(text).Select(c => ErrorCodes.Explain(c, SystemText)).ToList();
+            }
+            case "blackbox.get": return _recorder.Timeline(TimeSpan.FromHours(Math.Min(24 * 30, Math.Max(1, a.Num("hours", 24)))));
+            case "junk.scan": return FindJunk();
+            case "junk.cancel": _junkCts?.Cancel(); return true;
+            case "junk.target": return DefaultMoveTarget();
+            case "junk.move": return MoveJunk(a.Strings("paths").ToList(), a.Str("target") ?? "");
+            case "junk.recycle": return RecycleJunk(a.Strings("paths").ToList());
+            case "autostart.get": return ToolAutostart.Enabled;
+            case "autostart.set":
+                ToolAutostart.Set(a.Bool("on"));
+                ActivityLog.Info(a.Bool("on") ? "已设为登录后在后台启动" : "已取消登录后启动");
+                return ToolAutostart.Enabled;
             case "synctest.run": return Exclusive("真实同步测试", () => SyncTest(a.Str("account")));
 
             case "report.export":
@@ -356,6 +376,7 @@ internal sealed class Bridge : IDisposable
             if (_pollCount % 10 == 0) _brake.SyncRoots();
             var running = OneDriveClient.IsRunning();
             _brake.OnPoll(running);
+            Observe(running);
             var light = running.ToString();
             if (light != _lastLight || _pollCount % 10 == 0)
             {
@@ -396,6 +417,7 @@ internal sealed class Bridge : IDisposable
         if (!_opGate.Wait(0)) throw new InvalidOperationException("另一个维护操作正在进行，请稍候。");
         Emit("busy", new Dictionary<string, object?> { ["busy"] = true, ["name"] = name });
         ActivityLog.Info("开始：" + name);
+        if (name is "启动 OneDrive" or "退出 OneDrive" or "重启 OneDrive" or "强制重启 OneDrive" or "重置 OneDrive" or "一键强制同步" or "清除缓存凭据" or "恢复同步") _recorder.Operation(name);
         try
         {
             var result = work();
@@ -466,6 +488,85 @@ internal sealed class Bridge : IDisposable
         if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) r.Blockers.Add("电脑没有连接网络");
         ActivityLog.Add(r.StuckCount > 0 ? "warn" : "ok", $"同步状态检查：{r.Files} 个文件，{r.Total} 个未同步，其中 {r.StuckCount} 个卡住");
         return r;
+    }
+
+    /// <summary>Windows' own wording for a system error; null when it only knows the number.</summary>
+    static string? SystemText(int win32)
+    {
+        var text = new System.ComponentModel.Win32Exception(win32).Message.Trim();
+        // Without a text .NET answers "Unknown error (0x…)", in the language of the framework.
+        return text.Length == 0 || text.IndexOf("0x" + win32.ToString("x"), StringComparison.OrdinalIgnoreCase) >= 0 ? null : text;
+    }
+
+    void Observe(bool running)
+    {
+        // The cost query is a COM call into the network service: every 30 s is plenty.
+        if (_metered == null || _pollCount % 10 == 0) _metered = NetworkProbe.GetCost().Item1 == true;
+        _recorder.Observe(new BoxState
+        {
+            Running = running, Held = OneDriveClient.Held, Metered = _metered == true,
+            Online = System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable(), Saver = SystemInfo.BatterySaverOn(out _, out _),
+        });
+    }
+
+    JunkResult FindJunk()
+    {
+        var roots = SyncRoots(RefreshStatus());
+        if (roots.Count == 0) throw new InvalidOperationException("没有可检查的同步文件夹：请先在 OneDrive 中登录并设置同步。");
+        _junkCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _junkCts = cts;
+        var last = 0L;
+        var r = new JunkFinder(new WinFileSystem(), DateTime.UtcNow, cts.Token, (n, dir) =>
+        {
+            if (n - last < 2000) return;
+            last = n;
+            Emit("junk.progress", new Dictionary<string, object?> { ["files"] = n, ["current"] = dir });
+        }).Run(roots);
+        lock (_stateGate) _junk = r;
+        if (!r.Cancelled) ActivityLog.Add(r.Groups.Count > 0 ? "warn" : "ok", $"拖慢同步的文件夹：{r.Groups.Count} 处，共 {r.JunkFiles:N0} 个文件", Format.Bytes(r.JunkBytes));
+        return r;
+    }
+
+    static string DefaultMoveTarget() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "已移出 OneDrive");
+
+    /// <summary>Only what the last scan listed may be moved or deleted, never an arbitrary path.</summary>
+    List<JunkGroup> KnownJunk()
+    {
+        lock (_stateGate) return _junk?.Groups.ToList() ?? throw new InvalidOperationException("请先扫描");
+    }
+
+    object MoveJunk(List<string> paths, string target)
+    {
+        if (string.IsNullOrWhiteSpace(target)) target = DefaultMoveTarget();
+        var groups = KnownJunk().Where(g => g.CanMove && paths.Contains(g.Path, StringComparer.OrdinalIgnoreCase)).ToList();
+        var roots = SyncRoots(RefreshStatus()).Select(x => x.Path).ToList();
+        return Exclusive("移出 OneDrive", () =>
+        {
+            _brake.Expect();
+            var results = Batch(groups, g => g.CloudOnly > 0
+                ? new ActionResult { Path = g.Path, Message = $"有 {g.CloudOnly:N0} 个文件只在云端，移出前要先下载：在“空间管理”页把它设为始终保留，同步完再移" }
+                : FileActions.MoveOut(g.Path, target, roots), "移出 OneDrive");
+            foreach (var r in results.Where(r => r.Ok)) ActivityLog.Info("已移出 OneDrive：" + Path.GetFileName(r.Path), $"{r.Path} → {r.NewPath}");
+            lock (_stateGate) _junk?.Groups.RemoveAll(g => results.Any(r => r.Ok && r.Path == g.Path));
+            return results;
+        })!;
+    }
+
+    object RecycleJunk(List<string> paths)
+    {
+        var parts = KnownJunk().SelectMany(g => g.Parts).Where(p => p.Rebuild != null && paths.Contains(p.Path, StringComparer.OrdinalIgnoreCase)).Select(p => p.Path).ToList();
+        _brake.Expect();
+        var results = Batch(parts, FileActions.Recycle, "移到回收站");
+        lock (_stateGate)
+        {
+            if (_junk != null)
+            {
+                foreach (var g in _junk.Groups) g.Parts.RemoveAll(p => results.Any(r => r.Ok && r.Path == p.Path));
+                _junk.Groups.RemoveAll(g => g.Parts.Count == 0);
+            }
+        }
+        return results;
     }
 
     object SyncTest(string? accountId)
@@ -690,7 +791,9 @@ internal sealed class Bridge : IDisposable
         _monitor?.Dispose();
         _scanCts?.Cancel();
         _pendingCts?.Cancel();
+        _junkCts?.Cancel();
         _brake.Dispose();
+        _recorder.Dispose();
     }
 
     /// <summary>Delete guard: watches, stops OneDrive when something looks wrong, and keeps it stopped until the user answers.</summary>

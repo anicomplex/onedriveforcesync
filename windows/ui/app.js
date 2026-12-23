@@ -70,6 +70,8 @@
     key: 'M12.65 10A5.99 5.99 0 0 0 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6a5.99 5.99 0 0 0 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z',
     window: 'M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z',
     report: 'M6 2h9l5 5v15H6V2zm8 1.5V8h4.5L14 3.5zM8 12h8v1.6H8V12zm0 3.4h8V17H8v-1.6zm0-6.8h4v1.6H8V8.6z',
+    layers: 'M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z',
+    moon2: 'M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z',
     history: 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z',
     edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
     lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
@@ -139,6 +141,10 @@
     freeDays: null,
     pending: { running: false, progress: null, result: null, filter: 'stuck' },
     syncTest: { running: false, text: '', result: null },
+    junk: { running: false, progress: null, result: null },
+    box: { hours: 24, data: null, loading: false },
+    err: { text: '', list: null },
+    autostart: null,
     brake: null,
   };
 
@@ -149,7 +155,9 @@
     { id: 'pending', label: '卡住的文件', icon: 'cloudUp', title: '卡住的文件', sub: '逐个查看还没上传的文件，以及它为什么没上传' },
     { id: 'conflicts', label: '冲突副本', icon: 'conflicts', title: '冲突副本', sub: '同一文件在多处修改后产生的“-电脑名”副本' },
     { id: 'space', label: '空间管理', icon: 'space', title: '空间管理', sub: '按需文件：释放本机空间或始终保留在设备上' },
+    { id: 'junk', label: '拖慢同步', icon: 'layers', title: '拖慢同步的文件夹', sub: '找出不该放在 OneDrive 里的依赖包、代码仓库、缓存和虚拟机，并移出去' },
     { id: 'monitor', label: '实时监控', icon: 'monitor', title: '实时监控', sub: 'OneDrive 进程活动与同步文件夹变化，实时刷新' },
+    { id: 'blackbox', label: '同步黑匣子', icon: 'history', title: '同步黑匣子', sub: '同步什么时候断过、断了多久、因为什么' },
     { id: 'network', label: '网络诊断', icon: 'network', title: '网络诊断', sub: '逐项测试登录、同步、更新服务的连通性' },
     { id: 'toolbox', label: '修复工具箱', icon: 'toolbox', title: '修复工具箱', sub: '从温和到彻底，按需选择修复手段' },
     { sep: true },
@@ -337,6 +345,15 @@
     pendingFilter: (el) => { S.pending.filter = el.dataset.f; render(); },
     pendingFix: (el) => { go('files', el.dataset.filter); if (!S.scan.details) runScan(); },
     syncTest: () => runSyncTest(),
+    junkScan: () => runJunk(),
+    junkCancel: () => api('junk.cancel'),
+    junkMove: (el) => moveJunk([+el.dataset.i]),
+    junkMoveAll: () => moveJunk(S.junk.result.groups.map((g, i) => i).filter((i) => S.junk.result.groups[i].canMove && !S.junk.result.groups[i].cloudOnly)),
+    junkRecycle: (el) => recycleJunk(+el.dataset.i),
+    boxRange: (el) => { S.box.hours = +el.dataset.h; loadBox(); },
+    boxRefresh: () => loadBox(),
+    errLookup: () => lookupErrors($('#errIn').value),
+    errFix: (el) => errorFix(el.dataset.fix),
     brakeOpen: () => showBrake(),
     brakeResume: () => resumeBrake(true),
     recycleBin: () => api('brake.recycleBin').catch((e) => toast('error', '无法打开', e.message)),
@@ -367,6 +384,12 @@
   });
   document.addEventListener('change', (e) => {
     const el = e.target;
+    if (el.matches('[data-autostart]')) {
+      const on = el.checked;
+      api('autostart.set', { on }).then((v) => { S.autostart = v; toast('ok', v ? '登录 Windows 后会在后台启动' : '不再自动启动'); })
+        .catch((err) => { S.autostart = !on; toast('error', '设置失败', err.message); }).finally(() => render());
+      return;
+    }
     if (el.matches('[data-setting]')) {
       const key = el.dataset.setting;
       saveSetting(key, el.type === 'checkbox' ? el.checked : Number(el.value));
@@ -374,6 +397,14 @@
       el.checked ? S.files.selected.add(el.dataset.pick) : S.files.selected.delete(el.dataset.pick);
       updateSelectionBar();
     }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'errIn') lookupErrors(e.target.value); });
+  // Pasting an error message anywhere in the window explains it.
+  document.addEventListener('paste', (e) => {
+    const field = e.target.closest && e.target.closest('input, textarea');
+    if (isMini() || $('.backdrop') || (field && field.id !== 'errIn')) return;
+    const text = (e.clipboardData && e.clipboardData.getData('text')) || '';
+    if (field || /0x[0-9a-f]{8}|\b8[0-9a-f]{7}\b/i.test(text)) { e.preventDefault(); lookupErrors(text); }
   });
   document.addEventListener('input', (e) => {
     const el = e.target;
@@ -504,6 +535,115 @@
     S.pending.progress = p;
     if ($('#pendN')) { $('#pendN').textContent = num(p.files); $('#pendPath').textContent = p.current || ''; }
   });
+
+  // ------------------------------------------------------------------ error codes / black box / junk
+  async function lookupErrors(text) {
+    S.err.text = String(text || '').trim().slice(0, 2000);
+    if (!S.err.text) return;
+    go('toolbox');
+    try { S.err.list = await api('error.explain', { text: S.err.text }); } catch (e) { toast('error', '无法查询', e.message); return; }
+    render();
+    const box = $('#errCard');
+    if (box) box.scrollIntoView({ block: 'nearest' });
+  }
+
+  function errorFix(fix) {
+    if (fix.startsWith('url:')) return api('openUrl', { url: fix.slice(4) }).catch((e) => toast('error', '无法打开', e.message));
+    if (fix.startsWith('copy:')) return copyText(fix.slice(5));
+    const run = {
+      netProbe: () => { go('network'); runNet(); }, clientStart: actions.start, clientRestart: actions.restart, clientReset: actions.reset,
+      clientOpen: () => call('client.open', {}, '已打开 OneDrive').catch(() => {}), clearCredentials: actions.clearCreds,
+      scanFiles: () => { go('files'); if (!S.scan.details) runScan(); }, pendingScan: () => { go('pending'); runPending(); }, openSpace: () => go('space'),
+    }[fix];
+    return run && run();
+  }
+
+  function copyText(t) {
+    const area = document.createElement('textarea');
+    area.value = t;
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    toast(ok ? 'ok' : 'error', ok ? '已复制' : '无法复制', t);
+  }
+
+  async function loadBox() {
+    S.box.loading = true;
+    if (S.page === 'blackbox') render();
+    try {
+      const [d, on] = await Promise.all([api('blackbox.get', { hours: S.box.hours }), api('autostart.get')]);
+      S.box.data = d;
+      S.autostart = on;
+    } catch (e) { toast('error', '无法读取记录', e.message); }
+    S.box.loading = false;
+    if (S.page === 'blackbox') render();
+  }
+
+  async function runJunk() {
+    if (S.junk.running) return;
+    S.junk.running = true;
+    S.junk.progress = null;
+    render();
+    try {
+      const r = await api('junk.scan');
+      S.junk.result = r;
+      if (r.cancelled) toast('warn', '检查已停止', '结果只包含已检查的部分');
+      else toast(r.groups.length ? 'warn' : 'ok', r.groups.length ? `找到 ${r.groups.length} 处` : '没有发现拖慢同步的内容', r.groups.length ? `${num(r.junkFiles)} 个文件，${bytes(r.junkBytes)}` : `共检查 ${num(r.totalFiles)} 个文件`);
+    } catch (e) { toast('error', '检查失败', e.message); }
+    S.junk.running = false;
+    render();
+  }
+  on('junk.progress', (p) => {
+    S.junk.progress = p;
+    if ($('#junkN')) { $('#junkN').textContent = num(p.files); $('#junkPath').textContent = p.current || ''; }
+  });
+
+  async function moveJunk(indexes) {
+    const list = indexes.map((i) => S.junk.result.groups[i]).filter(Boolean);
+    if (!list.length) return;
+    let target = await api('junk.target').catch(() => '');
+    const files = list.reduce((a, g) => a + g.moveFiles, 0), size = list.reduce((a, g) => a + g.moveBytes, 0);
+    const go2 = await new Promise((resolve) => {
+      const m = modal(`<h3><span class="status-icon info">${ic('external')}</span>移出 OneDrive？</h3>
+        <div class="body"><p>将移动 ${list.length === 1 ? `<b>${esc(list[0].name)}</b>` : `<b>${list.length}</b> 项`}，共 ${num(files)} 个文件，${bytes(size)}${list.some((g) => g.isProject) ? '（项目会整个移走，包括你自己的文件）' : ''}。</p>
+          <div class="row" style="margin:12px 0"><div class="input ellipsis" id="jt" style="display:flex;align-items:center" title="${esc(target)}">${esc(target)}</div><button class="btn sm" id="jp">更改…</button></div>
+          <p>移出后，这些文件<b>不再有云端备份</b>，其他电脑上的副本也会随同步删除。OneDrive 网页版的回收站会保留一段时间。</p></div>
+        <div class="actions"><button class="btn" data-x="no">取消</button><button class="btn primary" data-x="yes">移出</button></div>`, { onClose: () => resolve(false) });
+      $('#jp', m).onclick = async () => { const f = await api('dialog.pickFolder', { title: '移动到哪个文件夹（不能在 OneDrive 里）', start: target }).catch(() => null); if (f) { target = f; $('#jt', m).textContent = f; $('#jt', m).title = f; } };
+      m.querySelector('[data-x="no"]').onclick = () => { resolve(false); m.close(); };
+      m.querySelector('[data-x="yes"]').onclick = () => { resolve(true); m.close(); };
+    });
+    if (!go2) return;
+    try {
+      const res = await api('junk.move', { paths: list.map((g) => g.path), target });
+      const ok = res.filter((r) => r.ok);
+      S.junk.result.groups = S.junk.result.groups.filter((g) => !ok.some((r) => r.path === g.path));
+      if (ok.length) toast('ok', `已移出 ${ok.length} 项`, ok.length === 1 ? ok[0].newPath : target);
+      res.filter((r) => !r.ok).forEach((r) => toast('error', '没有移出 ' + fileName(r.path), r.message));
+    } catch (e) { toast('error', '移出失败', e.message); }
+    render();
+  }
+
+  async function recycleJunk(i) {
+    const g = S.junk.result.groups[i];
+    const parts = g.parts.filter((p) => p.rebuild);
+    const kinds = [...new Map(parts.map((p) => [p.name, p])).values()];
+    const n = parts.reduce((a, p) => a + p.files, 0);
+    if (!await confirmDialog({ title: `删除 ${g.name} 里可重新生成的内容？`, danger: true, ok: '移到回收站', icon: 'trash',
+      body: `<p>共 ${num(n)} 个文件，${bytes(parts.reduce((a, p) => a + p.bytes, 0))}。你自己写的文件不会动。</p><ul>${kinds.slice(0, 6).map((p) => `<li><b>${esc(p.name)}</b>：${esc(p.rebuild)}</li>`).join('')}</ul><p>只是暂时清掉：下次使用时还会重新生成。想一劳永逸，请把整个项目移出 OneDrive。</p>` })) return;
+    try {
+      const res = await api('junk.recycle', { paths: parts.map((p) => p.path) });
+      const ok = res.filter((r) => r.ok).map((r) => r.path);
+      g.parts = g.parts.filter((p) => !ok.includes(p.path));
+      g.files = g.parts.reduce((a, p) => a + p.files, 0);
+      g.bytes = g.parts.reduce((a, p) => a + p.bytes, 0);
+      if (!g.parts.length) S.junk.result.groups.splice(i, 1);
+      if (ok.length) toast('ok', '已移到回收站', `${ok.length} 个文件夹`);
+      res.filter((r) => !r.ok).slice(0, 3).forEach((r) => toast('error', '没有删除 ' + fileName(r.path), r.message));
+    } catch (e) { toast('error', '删除失败', e.message); }
+    render();
+  }
 
   async function runSyncTest() {
     if (S.syncTest.running) return;
@@ -821,6 +961,8 @@
     if (page === 'files' && filter && KIND[filter]) { S.files.tab = filter; S.files.selected.clear(); }
     render();
     syncMonitor();
+    if (page === 'blackbox') loadBox();
+    if (page === 'settings') api('autostart.get').then((v) => { if (v !== S.autostart) { S.autostart = v; if (S.page === 'settings') render(); } }).catch(() => {});
   }
 
   function badges() {
@@ -832,6 +974,7 @@
       if (d.conflicts && d.conflicts.length) b.conflicts = { n: d.conflicts.length, cls: 'warn' };
     }
     if (S.pending.result && S.pending.result.stuckCount) b.pending = { n: S.pending.result.stuckCount, cls: 'warn' };
+    if (S.junk.result && S.junk.result.groups.length) b.junk = { n: S.junk.result.groups.length, cls: 'warn' };
     if (S.health.result) {
       const n = S.health.result.checks.filter((c) => c.status === 'error').length;
       if (n) b.health = { n, cls: '' };
@@ -1134,6 +1277,85 @@
           : `<div class="empty"><div class="icon">${ic('check')}</div><h3>${r.total ? '没有卡住的文件' : '全部文件都已同步'}</h3><p>${r.total ? '其余文件是刚刚改动的，正在正常排队。' : ''}</p></div>`}</div>`}`;
     },
 
+    junk() {
+      const r = S.junk.result;
+      if (S.junk.running) {
+        const p = S.junk.progress || {};
+        return `<div class="card"><div class="row" style="gap:24px"><div class="radar"><i></i></div><div class="grow">
+          <div class="card-title" style="margin:0">${ic('search')}正在清点文件夹<span class="spacer"></span><button class="btn sm danger" data-act="junkCancel">停止</button></div>
+          <p class="muted" style="margin:6px 0 0">已清点 <b id="junkN">${num(p.files || 0)}</b> 个文件</p><div class="scan-path" id="junkPath">${esc(p.current || '')}</div></div></div></div>`;
+      }
+      if (!r) return emptyState('layers', '是什么拖慢了同步？', '几万个小文件的 node_modules、每次提交都在变的 .git、一开机就改动的虚拟机磁盘，都会让 OneDrive 一直“正在处理更改”。找出它们，再整个移到 OneDrive 外面。', `<button class="btn primary big shimmer" data-act="junkScan">${ic('search')}开始查找</button>`);
+      if (!r.groups.length) return emptyState('check', '没有发现拖慢同步的内容', `共检查 ${num(r.totalFiles)} 个文件。`, `<button class="btn" data-act="junkScan">${ic('refresh')}重新查找</button>`);
+      const kind = { repo: ['violet', '代码仓库'], deps: ['warn', '依赖包'], build: ['info', '编译输出'], cache: ['info', '缓存'], vm: ['error', '虚拟磁盘'], mail: ['error', '邮件数据'], small: ['warn', '海量小文件'] };
+      const files = r.groups.reduce((a, g) => a + g.files, 0), size = r.groups.reduce((a, g) => a + g.bytes, 0);
+      const pct = (a, b) => b ? (a / b * 100).toFixed(a / b >= .1 ? 0 : 1) + '%' : '0%';
+      const movable = r.groups.filter((g) => g.canMove && !g.cloudOnly).length;
+      return `<div class="grid keep3">
+          ${stat('占全部文件', 'layers', pct(files, r.totalFiles), `${num(files)} / ${num(r.totalFiles)} 个文件`, '#ff4fd8')}
+          ${stat('占全部容量', 'space', pct(size, r.totalBytes), `${bytes(size)} / ${bytes(r.totalBytes)}`, '#7c6cff')}
+          ${stat('24 小时内有改动', 'refresh', num(r.groups.reduce((a, g) => a + g.changedToday, 0)), '个文件，OneDrive 要重新处理', '#22e4ff')}</div>
+        <div class="row mt" style="justify-content:space-between"><span class="muted">${r.groups.length} 处，影响最大的排在前面</span><div class="row"><button class="btn sm" data-act="junkScan">${ic('refresh')}重新查找</button>
+          ${movable > 1 ? `<button class="btn sm primary" data-act="junkMoveAll" ${busyNow() ? 'disabled' : ''}>${ic('external')}全部移出（${movable}）</button>` : ''}</div></div>
+        ${r.groups.map((g, i) => {
+          const byName = [...g.parts.reduce((m, p) => { const x = m.get(p.name) || { ...p, files: 0, bytes: 0, n: 0 }; x.files += p.files; x.bytes += p.bytes; x.n++; return m.set(p.name, x); }, new Map()).values()];
+          const again = g.parts.some((p) => p.rebuild);
+          return `<div class="card mt junk"><div class="row" style="gap:16px;align-items:flex-start"><div class="status-icon ${g.parts[0].kind === 'vm' || g.parts[0].kind === 'mail' ? 'error' : 'warn'}">${ic(g.isDirectory ? 'folder' : 'file')}</div>
+            <div class="grow" style="min-width:0"><div class="row wrap" style="gap:8px"><b style="font-size:15px">${esc(g.name)}</b>${[...new Set(g.parts.map((p) => p.kind))].map((k) => `<span class="tag ${kind[k][0]}">${kind[k][1]}</span>`).join('')}</div><div class="path">${esc(g.path)}</div>
+              <div class="parts">${byName.slice(0, 4).map((p) => `<div><b>${esc(p.name)}${p.n > 1 ? ` × ${p.n}` : ''}</b><span class="grow muted">${esc(p.why)}</span><span class="n">${num(p.files)} 个 · ${bytes(p.bytes)}</span></div>`).join('')}</div>
+              ${g.cloudOnly ? `<div class="hint">${ic('info')}其中 ${num(g.cloudOnly)} 个文件只在云端。移出前先到“空间管理”设为始终保留，等下载完。</div>` : ''}
+              ${!g.canMove ? `<div class="hint">${ic('info')}直接放在同步文件夹的最外层，不能整个移走。建议先建一个项目文件夹把它们装进去。</div>` : ''}</div>
+            <div class="side"><button class="btn sm primary" data-act="junkMove" data-i="${i}" ${!g.canMove || g.cloudOnly || busyNow() ? 'disabled' : ''}>${ic('external')}${g.isProject ? '移出整个项目' : '移出'}</button>
+              ${again ? `<button class="btn sm" data-act="junkRecycle" data-i="${i}">${ic('trash')}清理可再生内容</button>` : ''}
+              <button class="btn sm ghost" data-act="reveal" data-path="${esc(g.path)}">${ic('folder')}打开位置</button></div></div></div>`;
+        }).join('')}`;
+    },
+
+    blackbox() {
+      const d = S.box.data;
+      const ranges = `<div class="segmented">${[[24, '24 小时'], [168, '7 天'], [720, '30 天']].map(([h, l]) => `<button data-act="boxRange" data-h="${h}" class="${S.box.hours === h ? 'active' : ''}">${l}</button>`).join('')}</div>`;
+      const auto = S.autostart === false ? `<div class="card mt"><div class="setting" style="padding:0;border:0"><div class="text"><b>让记录不中断</b><span>只有本工具运行时才会记录。打开后，登录 Windows 时它会在通知区域安静启动，误删刹车也会一直有效</span></div>
+        <label class="switch"><input type="checkbox" data-autostart><i></i></label></div></div>` : '';
+      if (!d) return `<div class="row" style="justify-content:space-between">${ranges}</div><div class="card mt"><div class="empty"><span class="spinner"></span><p>正在读取记录…</p></div></div>`;
+      const m = d.minutes, awake = d.knownMinutes - (m.sleep || 0), okMin = m.ok || 0;
+      const stops = d.stories.filter((s) => s.kind !== 'sleep');
+      const longest = stops.reduce((a, s) => Math.max(a, new Date(s.to || d.to) - new Date(s.from)), 0);
+      const st = { ok: 'ok', off: 'off', held: 'off', offline: 'off', saver: 'pause', metered: 'pause', sleep: 'sleep', unknown: 'none' };
+      const words = { ok: '正常', off: 'OneDrive 没有运行', held: '误删刹车暂停', offline: '断网', saver: '节电模式', metered: '按流量计费的网络', sleep: '电脑睡眠或关机', unknown: '没有记录' };
+      const t0 = new Date(d.from), t1 = new Date(d.to), H = 3600e3;
+      const rows = [];
+      if (S.box.hours === 24) rows.push([t0, t1, '']);
+      else for (let a = new Date(t1.getFullYear(), t1.getMonth(), t1.getDate()); a > t0 - 24 * H; a = new Date(a.getFullYear(), a.getMonth(), a.getDate() - 1)) {
+        const b = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 1);
+        if (b <= t0) break;
+        rows.push([a, b, `${a.getMonth() + 1}/${a.getDate()} 周${'日一二三四五六'[a.getDay()]}`]);
+      }
+      const band = ([a, b, label]) => {
+        const w = b - a;
+        const seg = d.spans.map((s) => [Math.max(new Date(s.from), a), Math.min(new Date(s.to), b), s]).filter(([x, y]) => y > x).map(([x, y, s]) =>
+          `<i class="${st[s.state]}" style="left:${(x - a) / w * 100}%;width:max(2px, ${(y - x) / w * 100}%)" data-tip="${esc(words[s.state])}|${esc(clock(s.from))} – ${esc(clock(s.to))}|${esc(spanText(new Date(s.to) - new Date(s.from)))}"></i>`).join('');
+        return `<div class="tl-row">${label ? `<span class="tl-day">${label}</span>` : ''}<div class="tl">${seg}</div></div>`;
+      };
+      const ticks = [];
+      if (S.box.hours === 24) for (let h = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate(), Math.ceil((t0.getHours() + 1) / 4) * 4); h < t1; h = new Date(h.getTime() + 4 * H)) ticks.push([(h - t0) / (t1 - t0) * 100, `${String(h.getHours()).padStart(2, '0')}:00`]);
+      else for (let h = 0; h <= 24; h += 6) ticks.push([h / 24 * 100, `${h}:00`]);
+      const look = { off: ['error', 'power'], crash: ['error', 'error'], held: ['error', 'shield'], offline: ['error', 'network'], saver: ['warn', 'pause'], metered: ['warn', 'pause'], sleep: ['info', 'moon2'] };
+      const act = (s) => !s.ongoing ? '' : { off: `<button class="btn sm primary" data-act="start" ${busyNow() ? 'disabled' : ''}>启动 OneDrive</button>`, crash: `<button class="btn sm primary" data-act="start" ${busyNow() ? 'disabled' : ''}>启动 OneDrive</button>`, held: '<button class="btn sm primary" data-act="brakeOpen">查看并处理</button>',
+        offline: '<button class="btn sm" data-act="nav" data-page="network">网络诊断</button>', saver: '<button class="btn sm" data-act="errFix" data-fix="url:ms-settings:batterysaver">节电设置</button>', metered: '<button class="btn sm" data-act="errFix" data-fix="url:ms-settings:network-status">网络设置</button>' }[s.kind] || '';
+      return `<div class="row" style="justify-content:space-between">${ranges}<button class="btn sm" data-act="boxRefresh" ${S.box.loading ? 'disabled' : ''}>${ic('refresh')}刷新</button></div>
+        <div class="grid keep3 mt">
+          ${stat('可以同步的时间', 'check', awake > 1 ? Math.floor(okMin / awake * 100) + '%' : '—', awake > 1 ? '不算睡眠、关机和没有记录的时间' : '记录刚开始', '#34d399')}
+          ${stat('中断次数', 'warn', num(stops.length), longest ? `最长 ${spanText(longest)}` : '没有中断', '#ff4fd8')}
+          ${stat('有记录的时间', 'history', spanText(d.knownMinutes * 60e3), d.knownMinutes < S.box.hours * 60 * .9 ? '其余时间本工具没有运行' : '覆盖整个时段', '#7c6cff')}</div>
+        <div class="card mt"><div class="card-title">${ic('history')}时间线<span class="spacer"></span><small class="tl-key"><span><i class="ok"></i>正常</span><span><i class="pause"></i>自动暂停</span><span><i class="off"></i>停止或断网</span><span><i class="sleep"></i>睡眠或关机</span><span><i class="none"></i>没有记录</span></small></div>
+          <div class="tl-box ${S.box.hours === 24 ? 'one' : ''}">${rows.map(band).join('')}<div class="tl-axis">${ticks.map(([x, l]) => `<span style="left:${x}%">${l}</span>`).join('')}</div></div></div>
+        <div class="card mt"><div class="card-title">${ic('logs')}发生了什么</div>
+          ${d.stories.length ? `<div class="list">${d.stories.slice(0, 100).map((s) => `<div class="item"><div class="status-icon ${look[s.kind][0]}">${ic(look[s.kind][1])}</div><div class="grow"><div class="title">${esc(s.title)}${s.ongoing ? ' <span class="tag warn">进行中</span>' : ''}</div><div class="sub">${esc(s.detail)}</div></div>
+            <span class="muted" style="white-space:nowrap;font-size:12.5px">${esc(clock(s.from))}${s.ongoing || s.to === s.from ? '' : ` – ${esc(clock(s.to, s.from))}`}</span>${act(s)}</div>`).join('')}</div>`
+            : `<div class="empty"><div class="icon">${ic('check')}</div><h3>这段时间没有中断</h3><p>${d.knownMinutes < 5 ? '记录从现在开始，过一会儿再来看。' : ''}</p></div>`}</div>${auto}
+        <p class="dim mt" style="font-size:12px">崩溃和睡眠来自 Windows 事件日志，其余由本工具记录。只保存在本机。</p>`;
+    },
+
     conflicts() {
       if (S.scan.running) return scanLiveCard();
       const d = S.scan.details;
@@ -1263,7 +1485,14 @@
         { t: 'OneDrive 网页版', d: '在浏览器中打开 OneDrive，核对云端文件、查看网页回收站与存储空间。', i: 'globe', a: 'openUrl', url: 'https://onedrive.live.com/', btn: '打开', risk: ['info', '只读'] },
       ];
       const exclusive = ['forcesync', 'restart', 'forceRestart', 'reset', 'clearCreds', 'autostart', 'flushDns', 'restartExplorer', 'syncTest'];
-      return `<div class="grid g3">${tools.map((x) => `<div class="card tool hover ${x.danger ? 'danger' : ''}">
+      const src = { microsoft: ['ok', '微软文档'], windows: ['info', 'Windows 系统说明'], community: ['warn', '用户经验，仅供参考'], unknown: ['', '未收录'] };
+      const err = `<div class="card" id="errCard"><div class="card-title">${ic('search')}错误码翻译<span class="spacer"></span><small>在任何页面按 Ctrl+V 粘贴报错也可以</small></div>
+        <div class="row"><input class="input" id="errIn" style="height:40px" spellcheck="false" placeholder="粘贴错误码或整段报错，例如 0x8004de40" value="${esc(S.err.text)}"><button class="btn primary" style="height:40px" data-act="errLookup">查询</button></div>
+        ${S.err.list ? S.err.list.length ? S.err.list.map((e) => `<div class="err-row"><div class="row wrap" style="gap:10px"><code>${esc(e.code)}</code><b style="font-size:15px">${esc(e.title)}</b><span class="tag ${src[e.source][0]}">${src[e.source][1]}</span></div>
+            <p>${esc(e.cause)}${e.systemText ? `<span class="dim"> Windows 原文：${esc(e.systemText)}</span>` : ''}</p>
+            <div class="row wrap">${e.fixes.map((f, i) => `<button class="btn sm ${i ? '' : 'primary'}" data-act="errFix" data-fix="${esc(f.act)}">${esc(f.label)}</button>`).join('')}${e.url ? `<button class="btn sm ghost" data-act="openUrl" data-url="${esc(e.url)}">${ic('external')}微软说明</button>` : ''}</div></div>`).join('')
+          : '<p class="muted" style="margin:14px 0 0">这段文字里没有找到错误码。错误码通常是 0x 开头的 8 位字符，例如 0x8004de40。</p>' : ''}</div>`;
+      return `${err}<div class="grid g3 mt">${tools.map((x) => `<div class="card tool hover ${x.danger ? 'danger' : ''}">
           <div class="row"><div class="ico">${ic(x.i)}</div><span class="spacer grow"></span><span class="tag ${x.risk[0]}">${x.risk[1]}</span></div>
           <h4>${esc(x.t)}</h4><p>${esc(x.d)}</p>
           <div class="foot"><span></span><button class="btn sm ${x.primary ? 'primary' : x.danger ? 'danger' : ''}" data-act="${x.a}" ${x.url ? `data-url="${esc(x.url)}"` : ''} ${b && exclusive.includes(x.a) ? 'disabled' : ''}>${esc(x.btn)}</button></div></div>`).join('')}</div>
@@ -1287,6 +1516,7 @@
         <div class="card"><div class="card-title">${ic('shield')}守护与通知</div>
           ${sw('guard', '守护模式', 'OneDrive 意外退出时，自动在 8 秒后重新启动它（需要本工具保持运行）')}
           ${sw('notify', '状态通知', 'OneDrive 停止运行时发送通知')}
+          <div class="setting"><div class="text"><b>登录 Windows 后自动启动</b><span>在通知区域安静运行，不弹窗口。这样误删刹车和同步黑匣子一直有效</span></div><label class="switch"><input type="checkbox" data-autostart ${S.autostart ? 'checked' : ''}><i></i></label></div>
           ${sw('minimizeToTray', '关闭时最小化到通知区域', '点击关闭按钮后继续在后台守护；右键通知区域图标可退出')}
         </div>
         <div class="card"><div class="card-title">${ic('settings')}偏好</div>
@@ -1317,11 +1547,40 @@
     },
   };
 
+  const spanText = (ms) => {
+    const m = ms / 60000;
+    if (m < 1) return `${Math.max(0, Math.round(ms / 1000))} 秒`;
+    if (m < 60) return `${Math.floor(m)} 分钟`;
+    if (m < 1440) { const h = Math.floor(m / 60), r = Math.floor(m % 60); return r ? `${h} 小时 ${r} 分` : `${h} 小时`; }
+    const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
+    return h ? `${d} 天 ${h} 小时` : `${d} 天`;
+  };
+  /** "今天 08:02", "昨晚" is left to the reader; the date is dropped when it equals the one before. */
+  function clock(t, prev) {
+    const d = new Date(t), hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    if (prev && new Date(prev).toDateString() === d.toDateString()) return hm;
+    const day = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86400000);
+    return `${day === 0 ? '今天' : day === 1 ? '昨天' : `${d.getMonth() + 1}/${d.getDate()}`} ${hm}`;
+  }
   const waited = (t) => {
     const m = Math.max(0, (Date.now() - new Date(t)) / 60000);
     return m < 1 ? '不到 1 分钟' : m < 60 ? `${Math.floor(m)} 分钟` : m < 2880 ? `${Math.floor(m / 60)} 小时` : `${Math.floor(m / 1440)} 天`;
   };
   const logRow = (l) => `<div class="log"><span class="t">${esc(dateTime(l.time))}</span><span class="lv ${esc(l.level)}"></span><div><div>${esc(l.message)}</div>${l.detail ? `<div class="d">${esc(l.detail)}</div>` : ''}</div></div>`;
+
+  // One tooltip for the timeline; follows the pointer, also shows on narrow spans.
+  const tip = document.createElement('div');
+  tip.className = 'tip hidden';
+  document.body.appendChild(tip);
+  document.addEventListener('mousemove', (e) => {
+    const el = e.target.closest && e.target.closest('[data-tip]');
+    tip.classList.toggle('hidden', !el);
+    if (!el) return;
+    const [a, b, c] = el.dataset.tip.split('|');
+    tip.innerHTML = `<b>${esc(a)}</b><span>${esc(b)}</span><span>${esc(c)}</span>`;
+    tip.style.left = Math.min(innerWidth - tip.offsetWidth - 12, Math.max(12, e.clientX - tip.offsetWidth / 2)) + 'px';
+    tip.style.top = (e.clientY - tip.offsetHeight - 16 < 8 ? e.clientY + 20 : e.clientY - tip.offsetHeight - 16) + 'px';
+  });
 
   function updateDashboardLive() {
     const s = S.monitor.samples;
@@ -1459,6 +1718,8 @@
       { label: '全面体检', icon: 'health', hint: '诊断', run: actions.healthRun },
       { label: '扫描同步文件夹', icon: 'search', hint: '诊断', run: () => { go('files'); runScan(); } },
       { label: '检查卡住的文件', icon: 'cloudUp', hint: '诊断', run: () => { go('pending'); runPending(); } },
+      { label: '查找拖慢同步的文件夹', icon: 'layers', hint: '诊断', run: () => { go('junk'); runJunk(); } },
+      { label: '错误码翻译', icon: 'search', hint: '诊断', run: () => { go('toolbox'); $('#errIn').focus(); } },
       { label: '真实同步测试', icon: 'speed', hint: '诊断', run: runSyncTest },
       { label: '测试网络', icon: 'network', hint: '诊断', run: () => { go('network'); runNet(); } },
       { label: '重启 OneDrive', icon: 'refresh', hint: '修复', run: actions.restart },
@@ -1484,7 +1745,7 @@
     };
     const runSel = (i) => { const x = shown[i]; if (x) { m.close(); x.run(); } };
     const input = $('#palIn', m);
-    input.addEventListener('input', () => { const q = input.value.trim().toLowerCase(); shown = items.filter((x) => x.label.toLowerCase().includes(q) || x.hint.includes(q)); sel = 0; draw(); });
+    input.addEventListener('input', () => { const q = input.value.trim().toLowerCase(); shown = items.filter((x) => x.label.toLowerCase().includes(q) || x.hint.includes(q)); if (/(0x)?[0-9a-f]{8}/.test(q)) shown = [{ label: '翻译错误码：' + input.value.trim(), icon: 'search', hint: '诊断', run: () => lookupErrors(input.value) }, ...shown]; sel = 0; draw(); });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown') { sel = Math.min(shown.length - 1, sel + 1); draw(); e.preventDefault(); }
       else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); }

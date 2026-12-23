@@ -7,7 +7,7 @@ using OneDriveForceSync.Core;
 
 static partial class Tests
 {
-    sealed class MapFs : IFileSystemSource
+    internal sealed class MapFs : IFileSystemSource
     {
         public readonly Dictionary<string, List<FsEntry>> Dirs = new(StringComparer.OrdinalIgnoreCase);
         public IEnumerable<FsEntry> List(string d) => Dirs.TryGetValue(d, out var l) ? l : throw new DirectoryNotFoundException(d);

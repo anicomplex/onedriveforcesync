@@ -25,12 +25,13 @@ internal static class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Run(string[] args)
     {
-        if (args.Length > 0 && args[0].StartsWith("--", StringComparison.Ordinal) && args[0] != "--dev") return Cli(args);
+        if (args.Length > 0 && args[0].StartsWith("--", StringComparison.Ordinal) && args[0] is not ("--dev" or "--tray")) return Cli(args);
+        var tray = args.Contains("--tray");
 
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         using var instance = new SingleInstance();
-        if (!instance.Acquire()) return 0;
+        if (!instance.Acquire(quiet: tray)) return 0;
         StartupLog.Begin(Bridge.Version);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => StartupLog.Step("未处理的异常：\r\n" + e.ExceptionObject);
         ActivityLog.LoadPrevious();
@@ -40,7 +41,8 @@ internal static class Program
             StartupLog.Fail("界面线程", e.Exception);
             ActivityLog.Error("界面异常", e.Exception.Message);
         };
-        var form = new MainForm(args.Contains("--dev"));
+        var form = new MainForm(args.Contains("--dev"), tray);
+        ToolAutostart.Refresh();
         StartupLog.Step("窗口已创建");
         instance.Listen(form);
         Application.Run(form);
@@ -51,6 +53,7 @@ internal static class Program
     /// --diagnose [out.json]   read-only JSON report (client, accounts, checks, network)
     /// --restart [--force]     restart OneDrive and exit
     /// --report                export the HTML report to the desktop
+    /// --tray                  start in the notification area without a window (used by "start after sign-in")
     /// </summary>
     static int Cli(string[] args)
     {
@@ -90,7 +93,7 @@ internal static class Program
                     return 0;
                 }
                 default:
-                    output.WriteLine("用法: OneDriveForceSync.exe [--diagnose [文件.json]] [--restart [--force]] [--report]");
+                    output.WriteLine("用法: OneDriveForceSync.exe [--diagnose [文件.json]] [--restart [--force]] [--report] [--tray]");
                     return 2;
             }
         }

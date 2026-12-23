@@ -12,7 +12,12 @@ static partial class Tests
     static void Check(bool ok, string name)
     {
         if (ok) _pass++;
-        else { _fail++; Console.WriteLine("FAIL  " + name); }
+        else
+        {
+            _fail++;
+            Console.WriteLine("FAIL  " + name);
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != null) Console.WriteLine("::error title=Core test::" + name.Replace("\n", "%0A"));
+        }
     }
 
     static void Eq<T>(T actual, T expected, string name) =>
@@ -28,6 +33,9 @@ static partial class Tests
         TreeIndexTests();
         GuardTests();
         PendingTests();
+        ErrorCodeTests();
+        JunkTests();
+        BlackBoxTests();
         Console.WriteLine($"{_pass} passed, {_fail} failed");
         return _fail == 0 ? 0 : 1;
     }
@@ -197,7 +205,8 @@ static partial class Tests
         // Real directory on this machine (no tags): just make sure nothing throws on a normal tree.
         var tmp = Path.Combine(Path.GetTempPath(), "odfs-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(tmp, "a", "b"));
-        File.WriteAllText(Path.Combine(tmp, "a", "b", "x?.txt"), "1");
+        // Windows itself refuses "?", but creates a name with a leading space without complaint.
+        File.WriteAllText(Path.Combine(tmp, "a", "b", " x.txt"), "1");
         File.WriteAllText(Path.Combine(tmp, "a", "x.txt"), "1");
         File.WriteAllText(Path.Combine(tmp, "a", "x-DESKTOP-QQQQQQQ.txt"), "1");
         try

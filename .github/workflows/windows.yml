@@ -1,0 +1,53 @@
+name: Windows
+
+on:
+  push:
+    branches: [main, windows-check]
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      # GitHub mails the owner about failed runs. Experiments on other branches report through annotations only.
+      QUIET: ${{ github.ref != 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Core rule tests
+        continue-on-error: ${{ env.QUIET == 'true' }}
+        shell: bash
+        run: |
+          dotnet run --project windows/tests/CoreTests.csproj -c Release > core.txt 2>&1 || { sed "s/^/  /" core.txt; echo "::error title=Core tests::$(tail -c 3000 core.txt | sed ":a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g")"; exit 1; }
+          tail -1 core.txt
+      - name: Build
+        continue-on-error: ${{ env.QUIET == 'true' }}
+        run: |
+          dotnet build windows/OneDriveForceSync.csproj -c Release
+          dotnet build windows/wintests/FakeOneDrive.csproj -c Release -o fake
+      - name: Drive the real program
+        continue-on-error: ${{ env.QUIET == 'true' }}
+        working-directory: windows/wintests
+        run: |
+          npm install --no-save --no-package-lock --silent playwright-core@latest
+          node e2e.mjs ../../dist/OneDriveForceSync.exe ../../fake ../../result
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: windows-check
+          if-no-files-found: ignore
+          path: |
+            result
+            fake/fake.log
+      - uses: actions/upload-artifact@v6
+        with:
+          name: OneDriveForceSync
+          if-no-files-found: ignore
+          path: dist/OneDriveForceSync.exe

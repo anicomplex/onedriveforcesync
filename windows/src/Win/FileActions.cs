@@ -42,6 +42,8 @@ internal static class FileActions
             if (WinFileSystem.Stat(target) != null && !string.Equals(target, path, StringComparison.OrdinalIgnoreCase)) throw new IOException("同名项目已存在：" + newName);
             if (WinFileSystem.Stat(path) == null) throw new FileNotFoundException("项目已不存在（可能已被移动或重命名）");
             Ensure(Native.MoveFileExW(Native.Long(path), Native.Long(target), MOVEFILE_WRITE_THROUGH), "重命名失败");
+            var tagged = ReleaseCloudTags(target);
+            if (tagged > 0) ActivityLog.Warn($"移出后有 {tagged:N0} 个文件仍带 OneDrive 标记", "内容完整，可以正常打开；少数开发工具可能把它们当成链接。" + target);
             r.Ok = true;
             r.NewPath = target;
             r.Message = "已重命名为 " + newName;
@@ -74,6 +76,124 @@ internal static class FileActions
         }
         catch (Exception ex) { r.Message = ex.Message; }
         return r;
+    }
+
+    /// <summary>
+    /// Moves an item out of the sync folder through Windows' own file operation (progress window, other drives, recycle-safe on cancel).
+    /// OneDrive then deletes the online copy, which stays in its online recycle bin for a while.
+    /// </summary>
+    public static ActionResult MoveOut(string path, string targetFolder, IEnumerable<string> syncRoots)
+    {
+        var r = new ActionResult { Path = path };
+        try
+        {
+            path = path.TrimEnd('\\');
+            var isDir = Directory.Exists(path);
+            if (!isDir && !File.Exists(path)) throw new FileNotFoundException("项目已不存在");
+            targetFolder = Path.GetFullPath(targetFolder).TrimEnd('\\');
+            foreach (var root in syncRoots.Select(x => x.TrimEnd('\\')))
+            {
+                if (string.Equals(path, root, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("不能移动整个同步文件夹");
+                if ((targetFolder + "\\").StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("目标位置也在 OneDrive 里，请选一个同步范围以外的文件夹");
+            }
+            Directory.CreateDirectory(targetFolder);
+            var name = Path.GetFileName(path);
+            var target = Path.Combine(targetFolder, name);
+            for (var n = 2; File.Exists(target) || Directory.Exists(target); n++)
+                target = Path.Combine(targetFolder, isDir ? $"{name} ({n})" : $"{Path.GetFileNameWithoutExtension(name)} ({n}){Path.GetExtension(name)}");
+            var expected = CountFiles(path);
+            Exception? failure = null;
+            var t = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    if (isDir) FileSystem.MoveDirectory(path, target, UIOption.AllDialogs, UICancelOption.ThrowException);
+                    else FileSystem.MoveFile(path, target, UIOption.AllDialogs, UICancelOption.ThrowException);
+                }
+                catch (Exception ex) { failure = ex; }
+            });
+            t.SetApartmentState(System.Threading.ApartmentState.STA);
+            t.Start();
+            t.Join();
+            if (failure is OperationCanceledException) throw new IOException(Directory.Exists(target) ? "移动被取消，已移动的部分在 " + target : "移动已取消");
+            if (failure != null) throw failure;
+            // Never report success on the return value alone: count what arrived, giving Windows a moment to finish.
+            var problem = JunkFinder.MoveProblem(expected, CountFiles(target), CountFiles(path));
+            for (var wait = 0; problem != null && wait < 20; wait++)
+            {
+                System.Threading.Thread.Sleep(500);
+                problem = JunkFinder.MoveProblem(expected, CountFiles(target), CountFiles(path));
+            }
+            if (problem != null) throw new IOException(problem + "。目标位置：" + target);
+            r.Ok = true;
+            r.NewPath = target;
+            r.Message = "已移到 " + target;
+        }
+        catch (Exception ex) { r.Message = ex.Message; }
+        return r;
+    }
+
+    /// <summary>Files in a folder and below, or 1 for a file. Null when it does not exist.</summary>
+    static long? CountFiles(string path)
+    {
+        if (WinFileSystem.Stat(path) is not { } top) return null;
+        if (!top.IsDirectory) return 1;
+        var fs = new WinFileSystem();
+        long n = 0;
+        var stack = new Stack<string>();
+        stack.Push(path);
+        while (stack.Count > 0)
+        {
+            var dir = stack.Pop();
+            IEnumerable<FsEntry> entries;
+            try { entries = fs.List(dir); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; } // still being moved, or not ours to read
+            foreach (var e in entries)
+                if (e.IsDirectory && !FileAttr.IsLinkTag(e.ReparseTag)) stack.Push(dir + "\\" + e.Name);
+                else n++;
+        }
+        return n;
+    }
+
+    /// <summary>
+    /// Windows sometimes leaves the cloud tag on files that were moved out of the sync folder, and tools like Node then take them
+    /// for links. Makes them ordinary files. Returns how many still carry the tag.
+    /// </summary>
+    static int ReleaseCloudTags(string path)
+    {
+        var left = 0;
+        void Release(string item, uint tag)
+        {
+            if (!FileAttr.IsCloudTag(tag)) return;
+            try
+            {
+                // WRITE_DAC and not write access: git keeps its objects read-only.
+                using var h = Native.CreateFileW(Native.Long(item), Native.FILE_READ_ATTRIBUTES | 0x40000, Native.FILE_SHARE_ALL, IntPtr.Zero,
+                    Native.OPEN_EXISTING, Native.FILE_FLAG_BACKUP_SEMANTICS | Native.FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+                if (h.IsInvalid || Native.CfRevertPlaceholder(h, 0, IntPtr.Zero) != 0) left++;
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { left++; }
+        }
+        if (WinFileSystem.Stat(path) is not { } top) return 0;
+        Release(path, top.ReparseTag);
+        if (!top.IsDirectory) return left;
+        var fs = new WinFileSystem();
+        var stack = new Stack<string>();
+        stack.Push(path);
+        while (stack.Count > 0)
+        {
+            var dir = stack.Pop();
+            IEnumerable<FsEntry> entries;
+            try { entries = fs.List(dir); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var e in entries)
+            {
+                var item = dir + "\\" + e.Name;
+                Release(item, e.ReparseTag);
+                if (e.IsDirectory && !FileAttr.IsLinkTag(e.ReparseTag)) stack.Push(item);
+            }
+        }
+        return left;
     }
 
     public static void Reveal(string path)

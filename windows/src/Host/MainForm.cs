@@ -14,7 +14,7 @@ internal sealed class MainForm : Form, IWindowHost
 {
     // ".example" is reserved, so the name can never resolve; ".local" can trigger slow mDNS lookups.
     const string Origin = "https://onedriveforcesync.example/";
-    const int StageTimeoutMs = 20_000, PageTimeoutMs = 15_000;
+    const int StageTimeoutMs = 35_000, PageTimeoutMs = 15_000;
     static readonly Color DarkBackground = Color.FromArgb(7, 9, 26);
     static readonly Color LightBackground = Color.FromArgb(245, 246, 248);
     // Mini window client size in 96-dpi pixels; must match `body.mini` layout in app.css.
@@ -37,10 +37,13 @@ internal sealed class MainForm : Form, IWindowHost
     Rectangle _normalBounds;
     bool _normalMaximized;
     readonly bool _dev;
+    bool _startHidden;
 
-    public MainForm(bool dev)
+    /// <param name="tray">Started at sign-in: brake and black box run, the window (and its browser) stay unloaded until opened.</param>
+    public MainForm(bool dev, bool tray = false)
     {
         _dev = dev;
+        _startHidden = tray;
         Text = "OneDrive 强制同步工具";
         _dark = InitialDark();
         BackColor = _dark ? DarkBackground : LightBackground;
@@ -79,6 +82,21 @@ internal sealed class MainForm : Form, IWindowHost
         LocationChanged += (_, _) => { if (_mini && WindowState == FormWindowState.Normal) _miniLocation = Location; };
         FormClosing += OnClosing;
     }
+
+    protected override void SetVisibleCore(bool value)
+    {
+        if (_startHidden && value)
+        {
+            _startHidden = false; // only the first show, which Application.Run asks for
+            if (!IsHandleCreated) CreateHandle();
+            EnsureBridge();
+            StartupLog.Step("在通知区域后台运行");
+            value = false;
+        }
+        base.SetVisibleCore(value);
+    }
+
+    Bridge EnsureBridge() => _bridge ??= new Bridge(Post, RunOnUi, Notify, this);
 
     static Icon LoadIcon()
     {
@@ -283,7 +301,7 @@ internal sealed class MainForm : Form, IWindowHost
         {
             _attempt++;
             var generation = ++_generation;
-            _splash.Busy(_attempt == 1 ? "首次启动可能需要几秒…" : "正在用干净的缓存重新加载…");
+            _splash.Busy(_attempt == 1 ? "首次启动较慢，请稍等…" : "正在用干净的缓存重新加载…");
             string problem;
             try
             {
@@ -339,7 +357,7 @@ internal sealed class MainForm : Form, IWindowHost
 
         var folder = fresh ? "WebView2-" + DateTime.Now.ToString("yyyyMMddHHmmss") : Settings.GetString("webviewFolder", "WebView2");
         StartupLog.Step($"第 {_attempt} 次尝试，缓存目录 {folder}");
-        var env = await Within(CoreWebView2Environment.CreateAsync(null, AppPaths.Sub(folder)), StageTimeoutMs, "创建 WebView2 环境");
+        var env = await Within(CoreWebView2Environment.CreateAsync(null, AppPaths.Sub(folder), DevOptions()), StageTimeoutMs, "创建 WebView2 环境");
         StartupLog.Step("WebView2 环境已创建");
         await Within(EnsureCore(_web, env), StageTimeoutMs, "创建 WebView2 控件");
         if (generation != _generation || IsDisposed) return;
@@ -348,6 +366,10 @@ internal sealed class MainForm : Form, IWindowHost
         if (fresh) Settings.Set("webviewFolder", folder); // keep using the one that worked
         CleanOldProfiles(folder);
     }
+
+    /// <summary>Automated tests drive the page through this port. Only with --dev.</summary>
+    CoreWebView2EnvironmentOptions? DevOptions() =>
+        _dev && int.TryParse(Environment.GetEnvironmentVariable("ODFS_DEBUG_PORT"), out var port) ? new CoreWebView2EnvironmentOptions("--remote-debugging-port=" + port) : null;
 
     static async Task<bool> EnsureCore(WebView2 web, CoreWebView2Environment env)
     {
@@ -412,10 +434,10 @@ internal sealed class MainForm : Form, IWindowHost
         };
         core.NavigationCompleted += (_, e) => StartupLog.Step(e.IsSuccess ? "页面已加载，等待界面就绪" : "页面加载失败：" + e.WebErrorStatus);
 
-        _bridge ??= new Bridge(Post, RunOnUi, Notify, this);
+        var bridge = EnsureBridge();
         core.WebMessageReceived += (_, e) =>
         {
-            try { _bridge.Handle(e.WebMessageAsJson); }
+            try { bridge.Handle(e.WebMessageAsJson); }
             catch (Exception ex) { ActivityLog.Error("界面消息无法处理", ex.Message); }
         };
         // Theme/mode go along so the page's first frame matches the window (the resource handler ignores the query).

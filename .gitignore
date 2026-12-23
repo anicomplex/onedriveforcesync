@@ -6,3 +6,7 @@ obj/
 !/dist/OneDriveForceSync.exe
 macos/dist/
 macos/.build/
+node_modules/
+/fake/
+/result/
+core.txt

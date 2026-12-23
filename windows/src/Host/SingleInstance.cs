@@ -23,10 +23,12 @@ internal sealed class SingleInstance : IDisposable
     public SingleInstance() => _mutex = new Mutex(true, @"Local\OneDriveForceSync.SingleInstance", out _owned);
 
     /// <summary>True when this process should open the window.</summary>
-    public bool Acquire()
+    /// <param name="quiet">Started at sign-in: when one is already running, leave without a question or a window.</param>
+    public bool Acquire(bool quiet = false)
     {
         if (!_owned)
         {
+            if (quiet) return false;
             var (pid, version) = Read();
             var same = version == Bridge.Version;
             if (same)

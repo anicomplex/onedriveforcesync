@@ -109,8 +109,39 @@ const mockSettings = { minimizeToTray: false, guard: true, freeableDays: 60, mas
     return { steps: st, warnings: st.filter((x) => x.state === 'warn').length };
   }
 
+  let autostart = false;
+  const part = (path, name, kind, why, files, bytes, rebuild) => ({ path, name, kind, why, files, bytes, rebuild });
+  const junk = {
+    totalFiles: 78412, totalBytes: 312e9, junkFiles: 47211, junkBytes: 71.6e9, cancelled: false, elapsedMs: 2410,
+    groups: [
+      { path: P + '\\虚拟机\\Win11 测试.vhdx', name: 'Win11 测试.vhdx', isProject: false, isDirectory: false, canMove: true, files: 1, bytes: 68.4e9, moveFiles: 1, moveBytes: 68.4e9, cloudOnly: 0, changedToday: 1, parts: [part(P + '\\虚拟机\\Win11 测试.vhdx', 'Win11 测试.vhdx', 'vm', '虚拟磁盘：虚拟机一开机就在变，每次都要重新比对和上传', 1, 68.4e9)] },
+      { path: P + '\\代码\\商城前端', name: '商城前端', isProject: true, isDirectory: true, canMove: true, files: 43120, bytes: 1.31e9, moveFiles: 43388, moveBytes: 1.36e9, cloudOnly: 0, changedToday: 214, parts: [part(P + '\\代码\\商城前端\\node_modules', 'node_modules', 'deps', 'npm 依赖包，动辄几万个小文件', 40210, 1.1e9, '在项目里运行 npm install'), part(P + '\\代码\\商城前端\\.git', '.git', 'repo', 'Git 仓库数据，每次提交都会改动许多小文件；同步到一半的仓库可能损坏', 2910, 0.21e9)] },
+      { path: B + '\\数据分析', name: '数据分析', isProject: true, isDirectory: true, canMove: true, files: 4090, bytes: 0.62e9, moveFiles: 4131, moveBytes: 0.9e9, cloudOnly: 12, changedToday: 3, parts: [part(B + '\\数据分析\\.venv', '.venv', 'deps', 'Python 虚拟环境，不能在电脑之间共用', 4090, 0.62e9, '重新创建虚拟环境并安装依赖')] },
+    ],
+  };
+  function blackbox(hours) {
+    const H = 3600e3, end = Date.now(), from = end - hours * H, spans = [], stories = [];
+    const add = (a, b, state, title, detail, kind, ongoing) => { if (b <= from) return; const s = { from: new Date(Math.max(a, from)).toISOString(), to: new Date(b).toISOString(), state }; spans.push(s); if (title) stories.unshift({ from: s.from, to: ongoing ? null : s.to, kind: kind || state, title, detail, ongoing: !!ongoing }); };
+    const days = Math.ceil(hours / 24) + 1;
+    for (let d = days; d >= 0; d--) {
+      const t = end - d * 24 * H - 2 * H, k = (h) => t + h * H;
+      if (d > 9) { add(t, k(24), 'unknown'); continue; }
+      add(k(0), k(5), 'ok');
+      if (d % 3 === 0) { add(k(5), k(5.6), 'off', 'OneDrive 崩溃', '出错模块 ntdll.dll，异常代码 0xc0000005 · 36 分钟后恢复', 'crash'); add(k(5.6), k(9), 'ok'); } else add(k(5), k(9), 'ok');
+      add(k(9), k(11.2), 'saver', '进入节电模式', 'OneDrive 默认在节电模式下暂停同步 · 持续 2 小时 12 分');
+      add(k(11.2), k(18.5), 'sleep', '电脑睡眠或关机', '这段时间不会同步 · 7 小时 18 分后恢复');
+      add(k(18.5), k(21), 'ok');
+      if (d % 2) { add(k(21), k(21.4), 'offline', '断网', '没有网络，无法同步 · 24 分钟后恢复'); add(k(21.4), k(24), 'ok'); } else add(k(21), k(24), 'ok');
+    }
+    for (let i = spans.length - 1; i > 0; i--) if (spans[i].state === spans[i - 1].state) { spans[i - 1].to = spans[i].to; spans.splice(i, 1); }
+    const cut = spans.filter((s) => new Date(s.from) < end).map((s) => ({ ...s, to: new Date(Math.min(new Date(s.to), end)).toISOString() }));
+    const minutes = {};
+    cut.forEach((s) => { minutes[s.state] = (minutes[s.state] || 0) + (new Date(s.to) - new Date(s.from)) / 60e3; });
+    return { from: new Date(from).toISOString(), to: new Date(end).toISOString(), spans: cut, stories: stories.filter((s) => new Date(s.from) < end), marks: [], minutes, knownMinutes: Object.entries(minutes).reduce((a, [k, v]) => a + (k === 'unknown' ? 0 : v), 0) };
+  }
+
   const handlers = {
-    'app.init': async () => ({ version: '2.2.1', machine: 'DESKTOP-7Q2K9LM', user: 'Lin', windows: 'Windows 11 Pro 24H2 (build 26100)', admin: false, settings: { ...mockSettings }, log: logs }),
+    'app.init': async () => ({ version: '2.3.0', machine: 'DESKTOP-7Q2K9LM', user: 'Lin', windows: 'Windows 11 Pro 24H2 (build 26100)', admin: false, settings: { ...mockSettings }, log: logs }),
     'status.get': async () => status,
     'settings.set': async (a) => { mockSettings[a.key] = a.value; return { ...mockSettings }; },
     'ui.ready': async () => true,
@@ -145,6 +176,17 @@ const mockSettings = { minimizeToTray: false, guard: true, freeableDays: 60, mas
     'brake.get': async () => ({ ...brakeState }),
     'brake.resume': async () => { Object.assign(brakeState, { active: false, stopped: false, verdict: null }); status.running = true; emit('brake', { ...brakeState }); return 'OneDrive 已恢复同步'; },
     'pending.scan': async () => { for (let i = 1; i <= 6; i++) { await sleep(200); emit('pending.progress', { files: i * 8000, current: P + '\\照片\\' + i }); } return { files: 48213, synced: 48209, total: 4, stuckCount: 3, cancelled: false, elapsedMs: 3120, unreadable: [], blockers: ['当前网络按流量计费，OneDrive 默认暂停'], items: pendingItems }; },
+    'autostart.get': async () => autostart,
+    'autostart.set': async (a) => (autostart = a.on),
+    'error.explain': async (a) => (a.text.match(/0x[0-9a-f]{8}/gi) || []).map((c) => ({
+      '0x8004de40': { code: '0x8004de40', title: 'OneDrive 连不上云端', cause: '通常是网络不通，或代理、防火墙、VPN 拦住了连接；TLS 设置过旧也会这样。', source: 'microsoft', url: 'https://learn.microsoft.com/', fixes: [{ act: 'netProbe', label: '测试网络' }, { act: 'url:ms-settings:network-proxy', label: '打开代理设置' }, { act: 'clientReset', label: '重置 OneDrive' }] },
+      '0x80070185': { code: '0x80070185', title: '云端操作没有成功', cause: 'OneDrive 没能完成这次下载或上传，但没有给出具体原因。先测试网络，再重启 OneDrive 重试。', source: 'windows', systemText: '云操作失败。', fixes: [{ act: 'netProbe', label: '测试网络' }, { act: 'clientRestart', label: '重启 OneDrive' }] },
+    }[c.toLowerCase()] || { code: c, title: '没有查到可靠的说明', cause: '这个代码不在本工具的列表里。', source: 'unknown', url: 'https://support.microsoft.com/', fixes: [{ act: 'netProbe', label: '测试网络' }] })),
+    'blackbox.get': async (a) => blackbox(a.hours),
+    'junk.scan': async () => { for (let i = 1; i <= 5; i++) { await sleep(180); emit('junk.progress', { files: i * 9000, current: P + '\\代码\\商城前端\\node_modules\\' + i }); } return JSON.parse(JSON.stringify(junk)); },
+    'junk.target': async () => 'C:\\Users\\Lin\\已移出 OneDrive',
+    'junk.move': async (a) => { await sleep(500); return a.paths.map((p) => ({ path: p, ok: true, newPath: a.target + '\\' + p.split('\\').pop() })); },
+    'junk.recycle': async (a) => a.paths.map((p) => ({ path: p, ok: true })),
     'synctest.run': async () => { for (let i = 0; i < 4; i++) { emit('synctest.progress', P + `：测试文件已写入，等待 OneDrive 上传… ${i} 秒`); await sleep(350); } return [{ account: '个人', folder: P, ok: true, seconds: 3.4 }, { account: '工作/学校', folder: B, ok: true, seconds: 5.1 }]; },
     'monitor.start': async () => { startMonitor(); return [P, B]; },
     'monitor.stop': async () => true,
