@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OneDrive 强制同步工具</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
+<div class="grid-overlay" aria-hidden="true"></div>
+<div id="app" class="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="logo.svg" alt="" class="brand-logo">
+      <div>
+        <div class="brand-name">OneDrive 强制同步</div>
+        <div class="brand-sub">SYNC DOCTOR <span id="ver"></span></div>
+      </div>
+    </div>
+    <nav id="nav" class="nav"></nav>
+    <div class="side-status" id="sideStatus"></div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="pageTitle"></h1>
+        <p id="pageSub"></p>
+      </div>
+      <div class="top-actions">
+        <div id="busyChip" class="busy-chip hidden"><span class="spinner"></span><span></span></div>
+        <button class="btn ghost sm" id="paletteBtn" title="快速操作 (Ctrl+K)"><svg viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 0 4.2 12.6l5.1 5.1 1.4-1.4-5.1-5.1A7 7 0 0 0 10 3zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/></svg><span>快速操作</span><kbd>Ctrl K</kbd></button>
+        <button class="btn ghost sm" data-act="mini" title="迷你模式 (Ctrl+M)"><svg viewBox="0 0 24 24"><path d="M11 11H4V9h3.59L3.29 4.71l1.42-1.42L9 7.59V4h2v7zm2 2h7v2h-3.59l4.3 4.29-1.42 1.42L15 16.41V20h-2v-7z"/></svg><span>迷你</span></button>
+        <button class="btn ghost sm" id="reportBtn"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6V2zm8 1.5V8h4.5L14 3.5zM8 12h8v1.6H8V12zm0 3.4h8V17H8v-1.6zm0-6.8h4v1.6H8V8.6z"/></svg><span>导出报告</span></button>
+      </div>
+    </header>
+    <div id="brakeBar"></div>
+    <section id="page" class="page"></section>
+  </main>
+</div>
+<div id="mini" class="mini-view"></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="modalRoot"></div>
+<script src="app.js"></script>
+</body>
+</html>

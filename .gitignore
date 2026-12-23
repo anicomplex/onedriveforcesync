@@ -1,0 +1,7 @@
+bin/
+obj/
+*.user
+.vs/
+/dist/
+macos/dist/
+macos/.build/
